@@ -1,0 +1,53 @@
+Package: mex
+Title: Microexpression experiments 2022-25
+Version: 1.0.0
+Authors@R: 
+    person(given = "Pantelis",
+           family = "Karapanagiotis",
+           role = c("aut", "cre"),
+           email = "pikappa.devel@gmail.com",
+           comment = c(ORCID = "0000-0001-9871-1908"))
+Description: The *mex* packges provides a collection of modular
+    methods used in the experimental study of Karapanagiotis,
+    Krause & Krick (n.d.) The study examines the usage of face
+    reading technology in  improving preference prediction from
+    self-reports using  micro expressions. 
+License: MIT + file LICENSE
+Depends:
+    R (>= 4.1.0)
+Imports:
+    caret,
+    crayon,
+    DBI,
+    dplyr,
+    e1071,
+    gbm,
+    ggpattern,
+    ggplot2,
+    glmnet,
+    ini,
+    leaps,
+    MASS,
+    parallel,
+    patchwork,
+    pls,
+    randomForest,
+    RPostgres,
+    stargazer,
+    tree
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.3
+Suggests: 
+    knitr,
+    rmarkdown
+VignetteBuilder: knitr
+Collate: 
+    'datasets.R'
+    'descriptives.R'
+    'discriminant.R'
+    'linear.R'
+    'logit.R'
+    'shrinkage.R'
+    'svm.R'
+    'trees.R'

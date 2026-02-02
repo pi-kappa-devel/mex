@@ -1,0 +1,135 @@
+---
+title: "Appendix Results"
+output:
+  html_document:
+    math_method: mathjax
+    theme: readable
+    highlight: breezedark
+    toc: true
+    toc_float: true
+    keep_md: false
+    self_contained: true
+format:
+  docx:
+    lang: en-US
+    link-citations: true
+vignette: >
+  %\VignetteIndexEntry{Manuscript Results}
+  %\VignetteEngine{knitr::rmarkdown}
+---
+
+
+```{r}
+#| label: r-setup
+#| include: FALSE
+
+rm(list = ls())
+devtools::load_all("../")
+
+output_dir <- "../out/"
+
+```
+
+```{python}
+#| label: python-setup
+#| include: FALSE
+
+import os
+import sys
+import matplotlib.pyplot as plt
+import session_info
+
+sys.path.append(os.path.join(os.getcwd(), '../src/'))
+import gather
+
+```
+
+# Data and Filtering
+```{r}
+#| label: filtering
+#| echo: FALSE
+
+default_sample_selection_parameters()
+sample_counts()
+
+```
+
+```{r}
+#| label: summary-stats
+#| echo: FALSE
+
+video_participants <- experiment_survey_data("video") |>
+  dplyr::distinct(`Participant ID`)
+picture_participants <- experiment_survey_data("picture") |>
+  dplyr::distinct(`Participant ID`)
+mixed_participants <- experiment_survey_data("mixed") |>
+  dplyr::distinct(`Participant ID`)
+preferences <-
+  preferences_reduced_survey_aggregate_microexpression_data(
+    mean, reduction = `-`
+  )
+video_preferences <- preferences |>
+  dplyr::inner_join(video_participants, by = "Participant ID")
+picture_preferences <- preferences |>
+  dplyr::inner_join(picture_participants, by = "Participant ID")
+mixed_preferences <- preferences |>
+  dplyr::inner_join(mixed_participants, by = "Participant ID")
+stats <- list(
+  `part-prod-obs` = list(
+    video = length(unique(video_preferences$`Participant ID`)),
+    picture = length(unique(picture_preferences$`Participant ID`)),
+    mixed = length(unique(mixed_preferences$`Participant ID`)),
+    total = length(unique(preferences$`Participant ID`))
+  )
+)
+stats
+
+```
+
+# Boosting results per exposure type
+
+```{r}
+#| label: preferences-boosting
+#| echo: FALSE
+#| output: asis
+
+for(name in c("video", "picture")) {
+  cat("<h2>", name, "</h2>")
+  consolidating_evaluation(
+    function(...) {
+      compare_preferences_boosting(
+        ...,
+        exposure_type = name,
+        consolidating_figure = TRUE
+      )
+    }, random_forest_consolidating_histogram,
+    default_microexpression_aggregators()[1:2]
+  )
+}
+
+```
+
+# Shrinkage methods
+
+```{r}
+#| label: preferences-shrinkage
+#| echo: FALSE
+#| output: asis
+
+eat <- compare_preferences_shrinkage(
+  mean,
+  filename = paste0(output_dir, "preferences-shrinkage-average.tex"),
+  output_type = "latex"
+)
+eat <- compare_preferences_shrinkage(
+  max,
+  filename = paste0(output_dir, "preferences-shrinkage-extreme.tex"),
+  output_type = "latex"
+)
+
+```
+
+# Session
+```{r session-info}
+sessionInfo()
+```

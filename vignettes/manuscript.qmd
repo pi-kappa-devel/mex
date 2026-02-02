@@ -1,0 +1,291 @@
+---
+title: "Manuscript Results"
+output:
+  html_document:
+    math_method: mathjax
+    theme: readable
+    highlight: breezedark
+    toc: true
+    toc_float: true
+    keep_md: false
+    self_contained: true
+    df_print: paged
+vignette: >
+  %\VignetteIndexEntry{Manuscript Results}
+  %\VignetteEngine{knitr::rmarkdown}
+---
+
+
+```{r}
+#| label: r-setup
+#| include: FALSE
+
+rm(list = ls())
+devtools::load_all("../")
+
+output_dir <- "../out/"
+
+```
+
+```{python}
+#| label: python-setup
+#| include: FALSE
+
+import os
+import sys
+import matplotlib.pyplot as plt
+import session_info
+
+sys.path.append(os.path.join(os.getcwd(), '../src/'))
+import gather
+
+```
+
+
+# Data and Filtering
+```{r}
+#| label: filtering
+#| echo: FALSE
+
+default_sample_selection_parameters()
+sample_counts()
+
+```
+
+```{r}
+#| label: sub-samples
+#| echo: FALSE
+
+video_participants <- experiment_survey_data("video") |>
+  dplyr::distinct(`Participant ID`)
+picture_participants <- experiment_survey_data("picture") |>
+  dplyr::distinct(`Participant ID`)
+mixed_participants <- experiment_survey_data("mixed") |>
+  dplyr::distinct(`Participant ID`)
+preferences <-
+  preferences_reduced_survey_aggregate_microexpression_data(
+    mean, reduction = `-`
+  )
+video_preferences <- preferences |>
+  dplyr::inner_join(video_participants, by = "Participant ID")
+picture_preferences <- preferences |>
+  dplyr::inner_join(picture_participants, by = "Participant ID")
+mixed_preferences <- preferences |>
+  dplyr::inner_join(mixed_participants, by = "Participant ID")
+stats <- list(
+  `part-prod-obs` = list(
+    video = length(unique(video_preferences$`Participant ID`)),
+    picture = length(unique(picture_preferences$`Participant ID`)),
+    mixed = length(unique(mixed_preferences$`Participant ID`)),
+    total = length(unique(preferences$`Participant ID`))
+  )
+)
+stats
+
+```
+
+# Summary Statistics
+
+```{r}
+#| label: summary-stats
+#| echo: false
+#| output: asis
+
+summary_stats <- preferences |>
+  dplyr::distinct(`Participant ID`, `Age`, `Gender`) |>
+  dplyr::inner_join(
+    experiment_survey_data("all") |>
+      dplyr::distinct(`Participant ID`, `Exposure Type`),
+    by = "Participant ID"
+  ) |>
+  dplyr::group_by(`Exposure Type`) |>
+  dplyr::summarize(
+    `Nobs` = dplyr::n(),
+    `Mean Age` = round(mean(`Age`), 2),
+    `Age SD` = round(sd(`Age`), 2),
+    `Female %` = round(mean(`Gender` == "Female"), 2),
+    `Male %` = round(mean(`Gender` == "Male"), 2),
+    `Other %` = round(mean(`Gender` == "Other"), 2)
+  ) |>
+  rbind(
+    preferences |>
+      dplyr::distinct(`Participant ID`, `Gender`, `Age`) |>
+      dplyr::summarize(
+        `Exposure Type` = "All",
+        `Nobs` = dplyr::n(),
+        `Mean Age` = round(mean(`Age`), 2),
+        `Age SD` = round(sd(`Age`), 2),
+        `Female %` = round(mean(`Gender` == "Female"), 2),
+        `Male %` = round(mean(`Gender` == "Male"), 2),
+        `Other %` = round(mean(`Gender` == "Other"), 2)
+      )
+  )
+
+stargazer::stargazer(
+  summary_stats,
+  digits = 4,
+  summary = FALSE,
+  rownames = FALSE,
+  out = paste0(output_dir, "summary-statistics.html"),
+  type = "html"
+)
+
+```
+
+
+```{r}
+#| label: preferences-logit
+#| echo: FALSE
+#| output: asis
+
+formulas <- default_preference_exposure_lm_formulas()
+dts <- list(
+  all = preferences, video = video_preferences, picture = picture_preferences
+)
+ests <- lapply(names(dts), function(name) {
+  dt <- dts[[name]]
+  i <- which(names(dts) == name)
+  name <- names(dts)[i]
+  res <- lapply(formulas, function(f) {
+    glm(f, family = "binomial", data = dt)
+  })
+  res <- lapply(res, function(x) {
+    names(x$coefficients) <- gsub("`ME (.+?)`", "\\1", names(x$coefficients))
+    names(x$coefficients) <- gsub("`SR (.+?)`", "\\1", names(x$coefficients))
+    x
+  })
+  names(res) <- paste0(
+    names(formulas), " (", toupper(substring(name, 1, 1)),
+    substring(name, 2), ")"
+  )
+  if (name != "all") {
+    res <- res[-1]
+  }
+  res
+})
+
+ests <- Reduce(c, ests)
+
+add_lines <- list(
+  c("Emotions", "None", "SR", "ME", "SR", "ME", "SR", "ME"),
+  c("Exposure", "All", "All", "All", "Video", "Video", "Picture", "Picture")
+)
+add_lines <- append(add_lines, additional_logit_lines(ests))
+notes <- paste0(
+  "All estimations include survey variables as controls (described in ",
+  "Appendix B). Columns (2), (4), and (6) use ",
+  "self-reported emotions. Columns (3), (5), and (7) use microexpression-",
+  "measured emotions. Columns (1), (2), (3) employ the complete dataset. ",
+  "Columns (4), (5) use only participants exposed to video stimuli. Columns ",
+  "(6), (7) use only participants exposed to picture stimuli. Statistical ",
+  "significance for $p<0.1$ is denoted with a single asterisk, $p<0.05$ ",
+  "with two asterisks, and $p<0.01$ with three asterisks. The accuracy ",
+  "is the percentage of choices correctly predicted by the model. The ",
+  "sensitivity is the percentage of true positives and the specificity ",
+  "is the percentage of true negatives."
+)
+
+stargazer::stargazer(
+  ests, out = paste0(output_dir, "preferences-logit.html"),
+  omit = c(
+    paste("^`*Survey (?!",
+      paste0(survey_variables(type = "emotions"), collapse = "|"), ")",
+      sep = ""
+    ),
+    "^(Gender)|(Age).*"
+  ),
+  omit.stat = c("ll"),
+  type = "html", add.lines = add_lines,
+  notes = notes, notes.align = "l",
+  notes.append = FALSE, perl = TRUE
+)
+
+```
+
+```{r}
+#| label: preferences-boosting
+#| echo: FALSE
+#| output: asis
+
+consolidating_evaluation(
+  function(...) {
+    compare_preferences_boosting(
+      ...,
+      exposure_type = "all",
+      consolidating_figure = TRUE
+    )
+  }, random_forest_consolidating_histogram,
+  default_microexpression_aggregators()[1:2]
+)
+
+```
+
+```{r}
+#| label: choice-set-da
+#| echo: FALSE
+#| output: asis
+#| fig.width: 10
+#| fig.height: 16.4
+
+compare_choice_set_exposure_lda(mean)
+
+```
+
+```{r}
+#| label: preferences-svm
+#| echo: FALSE
+#| output: asis
+
+for(name in names(dts)) {
+  cat("<h2>", name, "</h2>")
+  compare_preferences_polynomial_svm(mean, exposure_type = name)
+}
+
+```
+
+```{python}
+#| label: exposure-accuracies
+#| echo: FALSE
+#| output: asis
+#| fig.height: 9.5
+#| fig.width: 8.0
+
+print('<h2>Exposure accuracy densities: Multinomial choice</h2>')
+plt.show(gather.exposure_accuracy_densities('choices', emotion_types = ['core']))
+
+print('<h2>Exposure accuracy densities: Binomial choice</h2>')
+plt.show(gather.exposure_accuracy_densities('preferences', emotion_types = ['core']))
+
+```
+
+```{python}
+#| label: model-accuracies
+#| echo: FALSE
+#| output: asis
+#| fig.height: 9.5
+#| fig.width: 8.0
+
+print('<h2>Model accuracy densities: Multinomial choice</h2>')
+plt.show(gather.model_accuracy_densities('choices', ['core']))
+
+print('<h2>Model accuracy densities: Binomial choice</h2>')
+plt.show(gather.model_accuracy_densities('preferences', ['core']))
+
+```
+
+```{r}
+#| label: r-save-output
+saveRDS(summary_stats, paste0(output_dir, "summary_stats.rds"))
+saveRDS(ests, paste0(output_dir, "logits.rds"))
+```
+
+# Session
+```{r}
+#| label: r-session-info
+sessionInfo()
+```
+
+```{python}
+#| label: python-session-info
+session_info.show()
+```
